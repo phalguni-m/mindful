@@ -567,19 +567,32 @@ const Sandfall = () => {
   );
 };
 
-// 3. COLOR CRUSH - With crush sound effect
+// IMPROVED COLOR CRUSH GAME - Matching reference design
 const ColorCrush = () => {
   const [grid, setGrid] = useState([]);
   const [score, setScore] = useState(0);
+  const [bestScore, setBestScore] = useState(0);
   const [moves, setMoves] = useState(30);
   const [selectedCell, setSelectedCell] = useState(null);
   const [animating, setAnimating] = useState(false);
+  const [nextColor, setNextColor] = useState(null);
 
-  const colors = ['#FF6B6B', '#4ECDC4', '#FFD93D', '#A8E6CF', '#FF8B94', '#C7CEEA'];
+  // Softer, more pastel colors matching the reference
+  const colors = [
+    '#FF6B6B', // Coral Red
+    '#4ECDC4', // Teal
+    '#FFD93D', // Yellow
+    '#A8E6CF', // Mint Green  
+    '#FF8B94', // Pink
+    '#C7CEEA', // Light Blue
+  ];
+  
   const gridSize = 8;
 
   useEffect(() => {
     initializeGrid();
+    const saved = localStorage.getItem('colorcrush_best');
+    if (saved) setBestScore(parseInt(saved));
   }, []);
 
   // Crush sound effect
@@ -594,7 +607,6 @@ const ColorCrush = () => {
       oscillator.connect(gainNode);
       gainNode.connect(audioContext.destination);
       
-      // Crush sound parameters
       oscillator.type = 'square';
       oscillator.frequency.setValueAtTime(150, audioContext.currentTime);
       oscillator.frequency.exponentialRampToValueAtTime(50, audioContext.currentTime + 0.15);
@@ -609,6 +621,10 @@ const ColorCrush = () => {
     }
   };
 
+  const getRandomColor = () => {
+    return colors[Math.floor(Math.random() * colors.length)];
+  };
+
   const initializeGrid = () => {
     let newGrid = [];
     do {
@@ -617,8 +633,8 @@ const ColorCrush = () => {
         newGrid[row] = [];
         for (let col = 0; col < gridSize; col++) {
           newGrid[row][col] = {
-            color: colors[Math.floor(Math.random() * colors.length)],
-            id: `${row}-${col}-${Date.now()}`
+            color: getRandomColor(),
+            id: `${row}-${col}-${Date.now()}-${Math.random()}`
           };
         }
       }
@@ -628,6 +644,7 @@ const ColorCrush = () => {
     setScore(0);
     setMoves(30);
     setSelectedCell(null);
+    setNextColor(getRandomColor());
   };
 
   const handleCellClick = (row, col) => {
@@ -641,8 +658,9 @@ const ColorCrush = () => {
 
       if ((rowDiff === 1 && colDiff === 0) || (rowDiff === 0 && colDiff === 1)) {
         swapCells(selectedCell.row, selectedCell.col, row, col);
+      } else {
+        setSelectedCell({ row, col });
       }
-      setSelectedCell(null);
     }
   };
 
@@ -658,8 +676,9 @@ const ColorCrush = () => {
     setTimeout(() => {
       const matches = findMatches(newGrid);
       if (matches.length > 0) {
-        playCrushSound(); // Play sound when blocks are crushed
+        playCrushSound();
         setMoves(prev => prev - 1);
+        setSelectedCell(null);
         processMatches(newGrid, matches);
       } else {
         // Swap back if no match
@@ -667,6 +686,7 @@ const ColorCrush = () => {
         newGrid[row1][col1] = newGrid[row2][col2];
         newGrid[row2][col2] = temp;
         setGrid(newGrid);
+        setSelectedCell(null);
         setAnimating(false);
       }
     }, 200);
@@ -708,7 +728,14 @@ const ColorCrush = () => {
   };
 
   const processMatches = (currentGrid, matches) => {
-    setScore(prev => prev + matches.length * 10);
+    const points = matches.length * 10;
+    const newScore = score + points;
+    setScore(newScore);
+    
+    if (newScore > bestScore) {
+      setBestScore(newScore);
+      localStorage.setItem('colorcrush_best', newScore.toString());
+    }
 
     // Remove matches
     matches.forEach(({ row, col }) => {
@@ -737,18 +764,19 @@ const ColorCrush = () => {
       // Fill empty spaces at top
       for (let row = 0; row < emptySpaces; row++) {
         currentGrid[row][col] = {
-          color: colors[Math.floor(Math.random() * colors.length)],
+          color: getRandomColor(),
           id: `${row}-${col}-${Date.now()}-${Math.random()}`
         };
       }
     }
 
     setGrid([...currentGrid]);
+    setNextColor(getRandomColor());
 
     setTimeout(() => {
       const newMatches = findMatches(currentGrid);
       if (newMatches.length > 0) {
-        playCrushSound(); // Play sound for chain reactions
+        playCrushSound();
         processMatches(currentGrid, newMatches);
       } else {
         setAnimating(false);
@@ -757,42 +785,90 @@ const ColorCrush = () => {
   };
 
   return (
-    <div style={{border: '2px dotted #4169E1', padding: '24px', background: '#f8f9fa', overflow: 'hidden'}}>
-      <div style={{marginBottom: '20px', display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: '12px'}}>
-        <div>
-          <p className="mono" style={{fontSize: '20px', fontWeight: '600', color: '#4ECDC4'}}>SCORE: {score}</p>
-          <p className="mono" style={{fontSize: '14px', color: moves < 5 ? '#FF6B6B' : '#666'}}>MOVES: {moves}</p>
+    <div style={{border: '2px dotted #4169E1', padding: '24px', background: 'white'}}>
+      {/* Header with scores */}
+      <div style={{
+        marginBottom: '24px',
+        display: 'flex',
+        justifyContent: 'center',
+        alignItems: 'center',
+        gap: '20px',
+        flexWrap: 'wrap'
+      }}>
+        <div style={{
+          padding: '16px 24px',
+          background: '#F0F4FF',
+          border: '2px solid #4169E1',
+          minWidth: '120px',
+          textAlign: 'center'
+        }}>
+          <p className="mono" style={{fontSize: '10px', color: '#666', marginBottom: '4px', letterSpacing: '0.1em'}}>
+            SCORE
+          </p>
+          <p className="mono" style={{fontSize: '32px', fontWeight: '600', color: '#4169E1'}}>
+            {score}
+          </p>
         </div>
-        <button
-          className="mono"
-          onClick={initializeGrid}
-          style={{
-            padding: '12px 24px',
-            fontSize: '11px',
-            color: '#FFF',
-            background: '#4ECDC4',
-            border: 'none',
-            cursor: 'pointer',
-            letterSpacing: '0.1em',
-            fontWeight: '600',
-            borderRadius: '8px',
-            boxShadow: '0 4px 8px rgba(0,0,0,0.2)'
-          }}
-        >
-          NEW GAME
-        </button>
+
+        {nextColor && (
+          <div style={{
+            padding: '16px',
+            background: '#F0F4FF',
+            border: '2px solid #4169E1',
+            textAlign: 'center'
+          }}>
+            <p className="mono" style={{fontSize: '10px', color: '#666', marginBottom: '8px', letterSpacing: '0.1em'}}>
+              NEXT COLOR
+            </p>
+            <div style={{
+              width: '48px',
+              height: '48px',
+              background: nextColor,
+              borderRadius: '8px',
+              margin: '0 auto',
+              boxShadow: '0 2px 8px rgba(0,0,0,0.15)'
+            }} />
+          </div>
+        )}
+
+        <div style={{
+          padding: '16px 24px',
+          background: '#F0F4FF',
+          border: '2px solid #4169E1',
+          minWidth: '120px',
+          textAlign: 'center'
+        }}>
+          <p className="mono" style={{fontSize: '10px', color: '#666', marginBottom: '4px', letterSpacing: '0.1em'}}>
+            BEST
+          </p>
+          <p className="mono" style={{fontSize: '32px', fontWeight: '600', color: '#4169E1'}}>
+            {bestScore}
+          </p>
+        </div>
       </div>
 
+      {/* Moves counter */}
+      <div style={{marginBottom: '24px', textAlign: 'center'}}>
+        <p className="mono" style={{
+          fontSize: '14px',
+          color: moves < 5 ? '#FF6B6B' : '#666',
+          fontWeight: moves < 5 ? '600' : '400'
+        }}>
+          MOVES REMAINING: {moves}
+        </p>
+      </div>
+
+      {/* Game grid */}
       <div style={{
         display: 'grid',
-        gridTemplateColumns: `repeat(${gridSize}, minmax(0, 1fr))`,
-        gap: '4px',
-        marginBottom: '20px',
-        background: '#fff',
-        padding: '16px',
+        gridTemplateColumns: `repeat(${gridSize}, 1fr)`,
+        gap: '6px',
+        marginBottom: '24px',
+        background: '#E5E7EB',
+        padding: '12px',
         borderRadius: '12px',
-        boxShadow: '0 4px 12px rgba(0,0,0,0.1)',
-        maxWidth: '100%'
+        maxWidth: '600px',
+        margin: '0 auto 24px auto'
       }}>
         {grid.map((row, rowIdx) => 
           row.map((cell, colIdx) => (
@@ -802,27 +878,27 @@ const ColorCrush = () => {
               style={{
                 aspectRatio: '1',
                 width: '100%',
-                maxWidth: '60px',
-                background: cell ? `linear-gradient(135deg, ${cell.color} 0%, ${cell.color}DD 100%)` : '#f0f0f0',
+                background: cell ? cell.color : '#f0f0f0',
                 border: selectedCell?.row === rowIdx && selectedCell?.col === colIdx 
-                  ? '3px solid #1A1A1A' 
-                  : '2px solid rgba(0,0,0,0.1)',
-                cursor: moves > 0 && !animating ? 'pointer' : 'default',
-                transition: 'all 0.3s ease',
-                borderRadius: '8px',
-                boxShadow: cell ? '0 4px 8px rgba(0,0,0,0.15)' : 'none',
-                transform: selectedCell?.row === rowIdx && selectedCell?.col === colIdx ? 'scale(0.95)' : 'scale(1)'
+                  ? '4px solid #1A1A1A' 
+                  : 'none',
+                cursor: moves > 0 && !animating && cell ? 'pointer' : 'default',
+                transition: 'all 0.2s ease',
+                borderRadius: '12px',
+                boxShadow: cell ? '0 2px 4px rgba(0,0,0,0.1)' : 'none',
+                transform: selectedCell?.row === rowIdx && selectedCell?.col === colIdx ? 'scale(0.9)' : 'scale(1)',
+                opacity: cell ? 1 : 0.5
               }}
               onMouseEnter={(e) => {
-                if (moves > 0 && !animating) {
+                if (moves > 0 && !animating && cell) {
                   e.currentTarget.style.transform = 'scale(1.05)';
-                  e.currentTarget.style.boxShadow = '0 6px 12px rgba(0,0,0,0.2)';
+                  e.currentTarget.style.boxShadow = '0 4px 12px rgba(0,0,0,0.2)';
                 }
               }}
               onMouseLeave={(e) => {
                 if (selectedCell?.row !== rowIdx || selectedCell?.col !== colIdx) {
                   e.currentTarget.style.transform = 'scale(1)';
-                  e.currentTarget.style.boxShadow = cell ? '0 4px 8px rgba(0,0,0,0.15)' : 'none';
+                  e.currentTarget.style.boxShadow = cell ? '0 2px 4px rgba(0,0,0,0.1)' : 'none';
                 }
               }}
             />
@@ -830,11 +906,52 @@ const ColorCrush = () => {
         )}
       </div>
 
+      {/* New game button */}
+      <div style={{textAlign: 'center'}}>
+        <button
+          className="mono"
+          onClick={initializeGrid}
+          style={{
+            padding: '12px 32px',
+            fontSize: '11px',
+            color: '#FFFFFF',
+            background: '#4169E1',
+            border: '2px solid #4169E1',
+            cursor: 'pointer',
+            letterSpacing: '0.1em',
+            fontWeight: '600'
+          }}
+        >
+          NEW GAME
+        </button>
+      </div>
+
+      {/* Game over message */}
       {moves === 0 && (
-        <div style={{textAlign: 'center', padding: '20px', background: '#FFE8E8', borderRadius: '8px'}}>
-          <p className="mono" style={{fontSize: '16px', fontWeight: '600', color: '#C44569'}}>
-            GAME OVER! FINAL SCORE: {score}
+        <div style={{
+          marginTop: '24px',
+          textAlign: 'center',
+          padding: '20px',
+          background: score > bestScore ? '#E8F5E9' : '#FFE8E8',
+          border: `2px solid ${score > bestScore ? '#4CAF50' : '#FF6B6B'}`,
+          borderRadius: '8px'
+        }}>
+          <p className="mono" style={{
+            fontSize: '16px',
+            fontWeight: '600',
+            color: score > bestScore ? '#2E7D32' : '#C44569',
+            marginBottom: '8px'
+          }}>
+            GAME OVER!
           </p>
+          <p className="mono" style={{fontSize: '14px', color: '#666'}}>
+            FINAL SCORE: {score}
+          </p>
+          {score > bestScore && (
+            <p className="mono" style={{fontSize: '12px', color: '#4CAF50', marginTop: '8px'}}>
+               NEW BEST SCORE!
+            </p>
+          )}
         </div>
       )}
     </div>
@@ -889,24 +1006,29 @@ const GamesMenu = () => {
   );
 };
 
-// ==================== UPDATED VENT ROOM (FIXED RECORDING + NO LABELS) ====================
+// ==================== UPDATED VENT ROOM WITH SAVE & VOICE ANALYSIS ====================
 
 const VentingRoom = () => {
+  const { addEntry } = useEntries();
+  
   // Box A: Voice Recording States
   const [isRecording, setIsRecording] = useState(false);
   const [audioBlob, setAudioBlob] = useState(null);
   const [isPlaying, setIsPlaying] = useState(false);
+  const [voiceTranscript, setVoiceTranscript] = useState('');
   const mediaRecorderRef = useRef(null);
   const audioChunksRef = useRef([]);
   const audioRef = useRef(null);
   const streamRef = useRef(null);
+  const voiceRecognitionRef = useRef(null);
 
   // Box B: Text + Speech-to-Text States
   const [ventText, setVentText] = useState('');
   const [isListening, setIsListening] = useState(false);
-  const [emotionalAnalysis, setEmotionalAnalysis] = useState(null);
-  const [showAnalysis, setShowAnalysis] = useState(false);
   const recognitionRef = useRef(null);
+
+  // Save feedback
+  const [showSavedFeedback, setShowSavedFeedback] = useState('');
 
   useEffect(() => {
     return () => {
@@ -916,10 +1038,13 @@ const VentingRoom = () => {
       if (recognitionRef.current && isListening) {
         recognitionRef.current.stop();
       }
+      if (voiceRecognitionRef.current && isRecording) {
+        voiceRecognitionRef.current.stop();
+      }
     };
   }, []);
 
-  // Box A: Voice Recording Functions - FIXED
+  // Box A: Voice Recording Functions - WITH TRANSCRIPT CAPTURE
   const startVoiceRecording = async () => {
     try {
       const stream = await navigator.mediaDevices.getUserMedia({ audio: true });
@@ -928,6 +1053,7 @@ const VentingRoom = () => {
       const mediaRecorder = new MediaRecorder(stream);
       mediaRecorderRef.current = mediaRecorder;
       audioChunksRef.current = [];
+      setVoiceTranscript('');
       
       mediaRecorder.ondataavailable = (event) => {
         if (event.data.size > 0) {
@@ -945,6 +1071,34 @@ const VentingRoom = () => {
       
       mediaRecorder.start();
       setIsRecording(true);
+
+      // Start speech recognition for transcript
+      const SpeechRecognition = window.SpeechRecognition || window.webkitSpeechRecognition;
+      if (SpeechRecognition) {
+        const recognition = new SpeechRecognition();
+        recognition.continuous = true;
+        recognition.interimResults = true;
+        recognition.lang = 'en-US';
+        
+        recognition.onresult = (event) => {
+          let transcript = '';
+          for (let i = 0; i < event.results.length; i++) {
+            if (event.results[i].isFinal) {
+              transcript += event.results[i][0].transcript + ' ';
+            }
+          }
+          if (transcript) {
+            setVoiceTranscript(prev => prev + transcript);
+          }
+        };
+        
+        recognition.onerror = (event) => {
+          console.error('Voice recognition error:', event.error);
+        };
+        
+        voiceRecognitionRef.current = recognition;
+        recognition.start();
+      }
     } catch (error) {
       console.error('Recording error:', error);
       alert('Cannot access microphone. Please allow microphone permissions.');
@@ -955,6 +1109,9 @@ const VentingRoom = () => {
     if (mediaRecorderRef.current && isRecording) {
       mediaRecorderRef.current.stop();
       setIsRecording(false);
+    }
+    if (voiceRecognitionRef.current) {
+      voiceRecognitionRef.current.stop();
     }
   };
 
@@ -982,7 +1139,25 @@ const VentingRoom = () => {
     }
   };
 
-  // Box B: Speech-to-Text Functions - FIXED
+  // Save voice recording to archive
+  const saveVoiceRecording = () => {
+    if (audioBlob) {
+      // Create a permanent URL for the audio blob
+      const audioUrl = URL.createObjectURL(audioBlob);
+      
+      addEntry({
+        type: 'voice',
+        content: voiceTranscript || '[Voice recording - transcript not available]',
+        audioUrl: audioUrl,
+        audioBlob: audioBlob, // Store the actual blob
+        hasAudio: true
+      });
+      setShowSavedFeedback('voice');
+      setTimeout(() => setShowSavedFeedback(''), 2000);
+    }
+  };
+
+  // Box B: Speech-to-Text Functions
   const startSpeechToText = () => {
     const SpeechRecognition = window.SpeechRecognition || window.webkitSpeechRecognition;
     
@@ -1031,101 +1206,29 @@ const VentingRoom = () => {
     }
   };
 
-  const analyzeEmotion = (text) => {
-    if (!text || text.trim().length === 0) return null;
-
-    const lowerText = text.toLowerCase();
-    const wordCount = text.split(/\s+/).length;
-
-    const emotions = {
-      anger: {
-        keywords: ['angry', 'mad', 'furious', 'hate', 'stupid', 'annoyed', 'frustrated', 'pissed', 'rage'],
-        intensity: 0,
-        color: '#FF6B6B'
-      },
-      sadness: {
-        keywords: ['sad', 'depressed', 'hopeless', 'lonely', 'hurt', 'crying', 'miserable'],
-        intensity: 0,
-        color: '#4A90E2'
-      },
-      anxiety: {
-        keywords: ['anxious', 'worried', 'scared', 'nervous', 'panic', 'stress', 'overwhelmed', 'fear'],
-        intensity: 0,
-        color: '#FFD93D'
-      },
-      relief: {
-        keywords: ['better', 'relief', 'calm', 'grateful', 'peaceful', 'relaxed', 'good', 'happy'],
-        intensity: 0,
-        color: '#95E1D3'
-      }
-    };
-
-    Object.keys(emotions).forEach(emotion => {
-      emotions[emotion].keywords.forEach(keyword => {
-        const regex = new RegExp('\\b' + keyword + '\\b', 'gi');
-        const matches = (lowerText.match(regex) || []).length;
-        emotions[emotion].intensity += matches * 2;
-      });
-    });
-
-    const sortedEmotions = Object.entries(emotions)
-      .map(([name, data]) => ({ name, ...data }))
-      .sort((a, b) => b.intensity - a.intensity)
-      .filter(e => e.intensity > 0);
-
-    if (sortedEmotions.length === 0) {
-      return {
-        dominant: 'neutral',
-        message: "Thank you for sharing.",
-        insights: ["Self-reflection is valuable", "Your thoughts matter"],
-        wordCount
-      };
-    }
-
-    const dominant = sortedEmotions[0];
-    const messages = {
-      anger: "You're feeling intense frustration. Your anger is valid.",
-      sadness: "I hear your pain. These feelings won't last forever.",
-      anxiety: "Your worries are valid. Focus on what you can control.",
-      relief: "I'm glad you're finding peace. Nurture this feeling."
-    };
-    
-    const insights = {
-      anger: ["Take slow breaths", "Physical activity helps", "Your feelings are valid"],
-      sadness: ["Allow yourself to feel", "Reach out to someone", "This feeling is temporary"],
-      anxiety: ["Ground yourself: 5-4-3-2-1", "Focus on now", "You're safe"],
-      relief: ["Notice what helped", "Celebrate this moment", "You deserve peace"]
-    };
-
-    return {
-      dominant: dominant.name,
-      dominantColor: dominant.color,
-      message: messages[dominant.name],
-      insights: insights[dominant.name] || [],
-      wordCount
-    };
-  };
-
-  const handleAnalyze = () => {
+  // Save text to archive
+  const saveText = () => {
     if (ventText.trim()) {
-      const analysis = analyzeEmotion(ventText);
-      setEmotionalAnalysis(analysis);
-      setShowAnalysis(true);
+      addEntry({
+        type: 'vent',
+        content: ventText
+      });
+      setShowSavedFeedback('text');
+      setTimeout(() => setShowSavedFeedback(''), 2000);
     }
   };
 
   const clearAll = () => {
     setVentText('');
     setAudioBlob(null);
-    setEmotionalAnalysis(null);
-    setShowAnalysis(false);
+    setVoiceTranscript('');
     if (isPlaying) stopPlayback();
   };
 
   return (
     <div>
       <div style={{display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(300px, 1fr))', gap: '24px', marginBottom: '32px'}}>
-        {/* VOICE RECORDER (NO LABEL) */}
+        {/* VOICE RECORDER */}
         <div style={{border: '2px dotted #4169E1', padding: '24px', background: 'white'}}>
           <div style={{textAlign: 'center', marginBottom: '24px'}}>
             <div style={{
@@ -1219,21 +1322,49 @@ const VentingRoom = () => {
                     ■ STOP PLAYBACK
                   </button>
                 )}
+                
+                <button
+                  className="mono"
+                  onClick={saveVoiceRecording}
+                  style={{
+                    padding: '12px 24px',
+                    fontSize: '11px',
+                    color: '#FFFFFF',
+                    background: '#4169E1',
+                    border: '2px solid #4169E1',
+                    cursor: 'pointer',
+                    letterSpacing: '0.1em'
+                  }}
+                >
+                  SAVE TO ARCHIVE
+                </button>
               </>
             )}
           </div>
+
+          {showSavedFeedback === 'voice' && (
+            <p className="mono fade-in" style={{fontSize: '10px', color: '#2CB67D', marginTop: '12px', letterSpacing: '0.1em'}}>
+              ✓ VOICE RECORDING SAVED
+            </p>
+          )}
+
+          {voiceTranscript && (
+            <div style={{marginTop: '16px', padding: '12px', background: '#F8F9FA', border: '1px solid #E5E7EB'}}>
+              <p className="mono" style={{fontSize: '9px', color: '#666', marginBottom: '8px'}}>TRANSCRIPT (FOR ANALYSIS):</p>
+              <p className="mono" style={{fontSize: '11px', color: '#333', lineHeight: '1.6'}}>
+                {voiceTranscript}
+              </p>
+            </div>
+          )}
         </div>
 
-        {/* TEXT + SPEECH-TO-TEXT (NO LABEL) */}
+        {/* TEXT + SPEECH-TO-TEXT */}
         <div style={{border: '2px dotted #4169E1', padding: '24px', background: 'white'}}>
           <div style={{position: 'relative', marginBottom: '16px'}}>
             <textarea
               className="mono"
               value={ventText}
-              onChange={(e) => {
-                setVentText(e.target.value);
-                setShowAnalysis(false);
-              }}
+              onChange={(e) => setVentText(e.target.value)}
               placeholder="Type or speak your thoughts..."
               style={{
                 width: '100%',
@@ -1284,29 +1415,35 @@ const VentingRoom = () => {
               ● LISTENING...
             </p>
           )}
+
+          <button
+            className="mono"
+            onClick={saveText}
+            disabled={!ventText.trim()}
+            style={{
+              width: '100%',
+              padding: '12px 24px',
+              fontSize: '11px',
+              color: '#FFFFFF',
+              background: ventText.trim() ? '#4169E1' : '#E5E7EB',
+              border: `2px solid ${ventText.trim() ? '#4169E1' : '#E5E7EB'}`,
+              cursor: ventText.trim() ? 'pointer' : 'not-allowed',
+              letterSpacing: '0.1em'
+            }}
+          >
+             SAVE TO ARCHIVE
+          </button>
+
+          {showSavedFeedback === 'text' && (
+            <p className="mono fade-in" style={{fontSize: '10px', color: '#2CB67D', marginTop: '8px', letterSpacing: '0.1em'}}>
+              ✓ TEXT SAVED TO ARCHIVE
+            </p>
+          )}
         </div>
       </div>
 
-      {/* Action Buttons */}
+      {/* Clear Button */}
       <div style={{display: 'flex', gap: '12px', marginBottom: '32px'}}>
-        <button
-          className="mono"
-          onClick={handleAnalyze}
-          disabled={!ventText.trim()}
-          style={{
-            padding: '12px 24px',
-            fontSize: '11px',
-            color: '#1A1A1A',
-            background: 'white',
-            border: '2px solid #4169E1',
-            cursor: ventText.trim() ? 'pointer' : 'not-allowed',
-            opacity: ventText.trim() ? 1 : 0.4,
-            letterSpacing: '0.1em'
-          }}
-        >
-          → ANALYZE EMOTION
-        </button>
-        
         <button
           className="mono"
           onClick={clearAll}
@@ -1325,47 +1462,6 @@ const VentingRoom = () => {
           ✕ CLEAR ALL
         </button>
       </div>
-
-      {/* Emotional Analysis */}
-      {showAnalysis && emotionalAnalysis && (
-        <div className="fade-in" style={{marginBottom: '32px'}}>
-          <div style={{border: '2px dotted #4169E1', padding: '24px', background: 'white'}}>
-            <p className="mono" style={{fontSize: '11px', color: '#4169E1', marginBottom: '20px', letterSpacing: '0.1em'}}>
-              [ EMOTIONAL ANALYSIS ]
-            </p>
-            
-            <div style={{marginBottom: '24px'}}>
-              <div style={{display: 'flex', alignItems: 'center', gap: '12px', marginBottom: '12px'}}>
-                <div style={{
-                  width: '24px',
-                  height: '24px',
-                  borderRadius: '50%',
-                  background: emotionalAnalysis.dominantColor || '#4169E1'
-                }} />
-                <p className="mono" style={{fontSize: '16px', fontWeight: '600'}}>
-                  {emotionalAnalysis.dominant.toUpperCase()}
-                </p>
-              </div>
-              <p className="mono" style={{fontSize: '13px', lineHeight: '1.8', color: '#333'}}>
-                {emotionalAnalysis.message}
-              </p>
-            </div>
-
-            {emotionalAnalysis.insights && emotionalAnalysis.insights.length > 0 && (
-              <div style={{marginBottom: '24px'}}>
-                <p className="mono" style={{fontSize: '10px', color: '#666', marginBottom: '12px'}}>INSIGHTS</p>
-                <div style={{background: '#F8F9FA', padding: '16px'}}>
-                  {emotionalAnalysis.insights.map((insight, index) => (
-                    <p key={index} className="mono" style={{fontSize: '11px', color: '#333', marginBottom: '8px'}}>
-                      • {insight}
-                    </p>
-                  ))}
-                </div>
-              </div>
-            )}
-          </div>
-        </div>
-      )}
 
       {/* Support Resources */}
       <div style={{padding: '20px', background: '#FFF9F0', border: '1px solid #FFE8C5'}}>
@@ -1388,6 +1484,8 @@ const Archive = () => {
   const [selectedDate, setSelectedDate] = useState(null);
   const [analyzingEntry, setAnalyzingEntry] = useState(null);
   const [analysis, setAnalysis] = useState(null);
+  const [playingAudio, setPlayingAudio] = useState(null);
+  const audioRef = useRef(null);
 
   const getDaysInMonth = (date) => {
     const year = date.getFullYear();
@@ -1495,6 +1593,45 @@ const Archive = () => {
     setAnalysis(result);
     setAnalyzingEntry(entry.id);
   };
+
+  const playAudio = (entry) => {
+    if (entry.audioUrl) {
+      // Stop any currently playing audio
+      if (audioRef.current) {
+        audioRef.current.pause();
+        audioRef.current = null;
+      }
+
+      const audio = new Audio(entry.audioUrl);
+      audioRef.current = audio;
+      
+      audio.onended = () => {
+        setPlayingAudio(null);
+        audioRef.current = null;
+      };
+      
+      audio.play();
+      setPlayingAudio(entry.id);
+    }
+  };
+
+  const stopAudio = () => {
+    if (audioRef.current) {
+      audioRef.current.pause();
+      audioRef.current.currentTime = 0;
+      audioRef.current = null;
+    }
+    setPlayingAudio(null);
+  };
+
+  useEffect(() => {
+    return () => {
+      if (audioRef.current) {
+        audioRef.current.pause();
+        audioRef.current = null;
+      }
+    };
+  }, []);
 
   const formatTime = (timestamp) => {
     return new Date(timestamp).toLocaleTimeString('en-US', { hour: '2-digit', minute: '2-digit' });
@@ -1665,11 +1802,11 @@ const Archive = () => {
                     <div style={{display: 'flex', alignItems: 'center', gap: '12px'}}>
                       <div style={{
                         padding: '4px 12px',
-                        background: entry.type === 'journal' ? '#F0F4FF' : '#FFF9F0',
-                        border: `1px solid ${entry.type === 'journal' ? '#4169E1' : '#FFD93D'}`
+                        background: entry.type === 'journal' ? '#F0F4FF' : entry.type === 'voice' ? '#FFE8E8' : '#FFF9F0',
+                        border: `1px solid ${entry.type === 'journal' ? '#4169E1' : entry.type === 'voice' ? '#FF6B6B' : '#FFD93D'}`
                       }}>
                         <p className="mono" style={{fontSize: '9px', fontWeight: '600', color: '#666'}}>
-                          {entry.type === 'journal' ? 'JOURNAL' : 'REFLECTION'}
+                          {entry.type === 'journal' ? 'JOURNAL' : entry.type === 'voice' ? 'VOICE' : entry.type === 'vent' ? 'VENT' : 'REFLECTION'}
                         </p>
                       </div>
                       {entry.mood && (
@@ -1683,6 +1820,21 @@ const Archive = () => {
                           </p>
                         </div>
                       )}
+                      {entry.hasAudio && (
+                        <div style={{
+                          padding: '4px 8px',
+                          background: '#FFE8E8',
+                          border: '1px solid #FF6B6B',
+                          display: 'flex',
+                          alignItems: 'center',
+                          gap: '4px'
+                        }}>
+                          <Volume2 size={12} color="#FF6B6B" />
+                          <p className="mono" style={{fontSize: '9px', fontWeight: '600', color: '#FF6B6B'}}>
+                            AUDIO
+                          </p>
+                        </div>
+                      )}
                     </div>
                     <div style={{display: 'flex', alignItems: 'center', gap: '12px'}}>
                       <p className="mono" style={{fontSize: '10px', color: '#999'}}>
@@ -1691,29 +1843,92 @@ const Archive = () => {
                       <button
                         className="mono"
                         onClick={() => handleAnalyze(entry)}
+                        disabled={entry.type === 'voice' && entry.content === '[Voice recording - transcript not available]'}
+                        title={entry.type === 'voice' && entry.content === '[Voice recording - transcript not available]' ? 'No transcript available for analysis' : 'Analyze emotion from transcript'}
                         style={{
                           padding: '6px 12px',
                           fontSize: '9px',
                           fontWeight: '600',
                           color: '#FFFFFF',
-                          background: '#4169E1',
+                          background: (entry.type === 'voice' && entry.content === '[Voice recording - transcript not available]') ? '#999' : '#4169E1',
                           border: 'none',
-                          cursor: 'pointer',
-                          letterSpacing: '0.1em'
+                          cursor: (entry.type === 'voice' && entry.content === '[Voice recording - transcript not available]') ? 'not-allowed' : 'pointer',
+                          letterSpacing: '0.1em',
+                          opacity: (entry.type === 'voice' && entry.content === '[Voice recording - transcript not available]') ? 0.5 : 1
                         }}
                       >
                         ANALYZE
                       </button>
                     </div>
                   </div>
-                  <p className="mono" style={{fontSize: '13px', lineHeight: '1.8', color: '#333', marginBottom: analyzingEntry === entry.id && analysis ? '16px' : '0'}}>
-                    {entry.content}
+                  <p className="mono" style={{fontSize: '13px', lineHeight: '1.8', color: '#333', marginBottom: '16px'}}>
+                    {entry.type === 'voice' && entry.content === '[Voice recording - transcript not available]' ? (
+                      <span style={{color: '#999', fontStyle: 'italic'}}>
+                        [Voice recording - transcript not available for analysis]
+                      </span>
+                    ) : (
+                      entry.content
+                    )}
                   </p>
+
+                  {/* Audio Player for Voice Entries */}
+                  {entry.hasAudio && entry.audioUrl && (
+                    <div style={{marginTop: '16px', padding: '16px', background: '#F8F9FA', border: '1px solid #E5E7EB'}}>
+                      <p className="mono" style={{fontSize: '10px', color: '#4169E1', marginBottom: '12px', letterSpacing: '0.1em'}}>
+                        [ AUDIO RECORDING ]
+                      </p>
+                      <div style={{display: 'flex', gap: '12px'}}>
+                        {playingAudio !== entry.id ? (
+                          <button
+                            className="mono"
+                            onClick={() => playAudio(entry)}
+                            style={{
+                              padding: '10px 20px',
+                              fontSize: '10px',
+                              fontWeight: '600',
+                              color: '#FFFFFF',
+                              background: '#4169E1',
+                              border: 'none',
+                              cursor: 'pointer',
+                              letterSpacing: '0.1em',
+                              display: 'flex',
+                              alignItems: 'center',
+                              gap: '6px'
+                            }}
+                          >
+                            <Play size={14} />
+                            PLAY RECORDING
+                          </button>
+                        ) : (
+                          <button
+                            className="mono"
+                            onClick={stopAudio}
+                            style={{
+                              padding: '10px 20px',
+                              fontSize: '10px',
+                              fontWeight: '600',
+                              color: '#FFFFFF',
+                              background: '#FF6B6B',
+                              border: 'none',
+                              cursor: 'pointer',
+                              letterSpacing: '0.1em',
+                              display: 'flex',
+                              alignItems: 'center',
+                              gap: '6px'
+                            }}
+                          >
+                            <Square size={14} />
+                            STOP
+                          </button>
+                        )}
+                      </div>
+                    </div>
+                  )}
                   
                   {analyzingEntry === entry.id && analysis && (
                     <div style={{marginTop: '16px', padding: '16px', background: '#F8F9FA', border: '1px solid #E5E7EB'}}>
                       <p className="mono" style={{fontSize: '10px', color: '#4169E1', marginBottom: '12px', letterSpacing: '0.1em'}}>
-                        [ ENHANCED ANALYSIS ]
+                        [ {entry.type === 'voice' ? 'VOICE TRANSCRIPT ANALYSIS' : 'ENHANCED ANALYSIS'} ]
                       </p>
                       
                       <div style={{display: 'flex', alignItems: 'center', gap: '8px', marginBottom: '12px'}}>
@@ -1731,7 +1946,7 @@ const Archive = () => {
 
                       <div style={{padding: '12px', background: '#FFFBEB', border: '1px solid #FFD93D', marginTop: '12px'}}>
                         <p className="mono" style={{fontSize: '10px', color: '#D97706', fontWeight: '600', marginBottom: '8px', letterSpacing: '0.1em'}}>
-                          AI SUGGESTION:
+                           SUGGESTION:
                         </p>
                         <p className="mono" style={{fontSize: '11px', color: '#333', lineHeight: '1.6'}}>
                           {analysis.aiSuggestion}
@@ -1867,7 +2082,7 @@ const HomePage = ({ currentMood }) => {
 
       <div className="fade-in" style={{marginBottom: '40px', border: '2px solid #4169E1', padding: '32px', background: 'white', textAlign: 'center'}}>
         <p className="mono" style={{fontSize: '10px', color: '#4169E1', marginBottom: '16px', letterSpacing: '0.15em'}}>
-          [ SYSTEM NOTE ]
+          [ NOTE ]
         </p>
         <p className="mono" style={{fontSize: '16px', lineHeight: '1.8', fontStyle: 'italic'}}>
           "{dailyQuote}"
@@ -2012,11 +2227,10 @@ const HomePage = ({ currentMood }) => {
   );
 };
 
+// ==================== UPDATED CHECK-IN MODAL (NO TEXT INPUT) ====================
+
 const CheckInModal = ({ onComplete }) => {
-  const { addEntry } = useEntries();
-  const [step, setStep] = useState(1);
   const [selectedMood, setSelectedMood] = useState(null);
-  const [thoughts, setThoughts] = useState('');
 
   const moods = [
     { id: 'calm', label: 'CALM', icon: Heart },
@@ -2029,103 +2243,12 @@ const CheckInModal = ({ onComplete }) => {
 
   const handleMoodSelect = (moodId) => {
     setSelectedMood(moodId);
-    setStep(2);
-  };
-
-  const handleSubmit = () => {
-    if (thoughts.trim()) {
-      addEntry({
-        type: 'journal',
-        content: thoughts,
-        mood: selectedMood
-      });
-    }
-    
+    // Close immediately after mood selection
     onComplete({
-      mood: selectedMood,
-      thoughts: thoughts,
+      mood: moodId,
       timestamp: new Date()
     });
   };
-
-  if (step === 1) {
-    return (
-      <div style={{
-        position: 'fixed',
-        inset: 0,
-        background: 'rgba(245, 243, 240, 0.98)',
-        zIndex: 9999,
-        display: 'flex',
-        alignItems: 'center',
-        justifyContent: 'center',
-        padding: '20px'
-      }}>
-        <div style={{maxWidth: '800px', width: '100%'}} className="fade-in">
-          <div style={{textAlign: 'center', marginBottom: '60px'}}>
-            <h1 className="mono" style={{
-              fontSize: 'clamp(32px, 6vw, 56px)',
-              fontWeight: '600',
-              color: '#4169E1',
-              letterSpacing: '0.05em',
-              marginBottom: '16px'
-            }}>
-              CHECK-IN
-            </h1>
-            <p className="mono" style={{fontSize: '13px', color: '#666', letterSpacing: '0.1em'}}>
-              [ HOW ARE YOU FEELING RIGHT NOW? ]
-            </p>
-          </div>
-
-          <div style={{
-            display: 'grid',
-            gridTemplateColumns: 'repeat(auto-fit, minmax(140px, 1fr))',
-            gap: '16px',
-            maxWidth: '600px',
-            margin: '0 auto'
-          }}>
-            {moods.map(mood => {
-              const Icon = mood.icon;
-              return (
-                <button
-                  key={mood.id}
-                  className="mono"
-                  onClick={() => handleMoodSelect(mood.id)}
-                  style={{
-                    padding: '32px 20px',
-                    background: 'white',
-                    border: '2px dotted #4169E1',
-                    cursor: 'pointer',
-                    transition: 'all 0.2s',
-                    display: 'flex',
-                    flexDirection: 'column',
-                    alignItems: 'center',
-                    gap: '16px'
-                  }}
-                  onMouseEnter={(e) => {
-                    e.currentTarget.style.background = '#F0F4FF';
-                    e.currentTarget.style.transform = 'translateY(-4px)';
-                  }}
-                  onMouseLeave={(e) => {
-                    e.currentTarget.style.background = 'white';
-                    e.currentTarget.style.transform = 'translateY(0)';
-                  }}
-                >
-                  <Icon size={32} color="#4169E1" strokeWidth={1.5} />
-                  <span style={{
-                    fontSize: '12px',
-                    fontWeight: '600',
-                    letterSpacing: '0.1em'
-                  }}>
-                    {mood.label}
-                  </span>
-                </button>
-              );
-            })}
-          </div>
-        </div>
-      </div>
-    );
-  }
 
   return (
     <div style={{
@@ -2138,90 +2261,67 @@ const CheckInModal = ({ onComplete }) => {
       justifyContent: 'center',
       padding: '20px'
     }}>
-      <div style={{maxWidth: '700px', width: '100%'}} className="fade-in">
-        <div style={{marginBottom: '24px'}}>
-          <button
-            className="mono"
-            onClick={() => setStep(1)}
-            style={{
-              fontSize: '11px',
-              color: '#666',
-              background: 'none',
-              border: 'none',
-              cursor: 'pointer',
-              marginBottom: '16px',
-              letterSpacing: '0.1em'
-            }}
-          >
-            ← BACK
-          </button>
-          <p className="mono" style={{
-            fontSize: '11px',
+      <div style={{maxWidth: '800px', width: '100%'}} className="fade-in">
+        <div style={{textAlign: 'center', marginBottom: '60px'}}>
+          <h1 className="mono" style={{
+            fontSize: 'clamp(32px, 6vw, 56px)',
+            fontWeight: '600',
             color: '#4169E1',
-            marginBottom: '8px',
-            letterSpacing: '0.1em'
+            letterSpacing: '0.05em',
+            marginBottom: '16px'
           }}>
-            [ DOCUMENTATION FIELD: {moods.find(m => m.id === selectedMood)?.label} ]
-          </p>
-          <p className="mono" style={{fontSize: '11px', color: '#666'}}>
-            Write whatever's on your mind.
+            CHECK-IN
+          </h1>
+          <p className="mono" style={{fontSize: '13px', color: '#666', letterSpacing: '0.1em'}}>
+            [ HOW ARE YOU FEELING RIGHT NOW? ]
           </p>
         </div>
 
         <div style={{
-          border: '2px dotted #4169E1',
-          padding: '4px',
-          background: 'white',
-          marginBottom: '20px'
+          display: 'grid',
+          gridTemplateColumns: 'repeat(auto-fit, minmax(140px, 1fr))',
+          gap: '16px',
+          maxWidth: '600px',
+          margin: '0 auto'
         }}>
-          <textarea
-            className="mono"
-            value={thoughts}
-            onChange={(e) => setThoughts(e.target.value)}
-            placeholder="Type your thoughts here..."
-            style={{
-              width: '100%',
-              minHeight: '120px',
-              padding: '16px',
-              fontSize: '13px',
-              lineHeight: '1.6',
-              background: 'white',
-              border: 'none',
-              resize: 'vertical',
-              outline: 'none'
-            }}
-          />
-        </div>
-
-        <div style={{display: 'flex', justifyContent: 'center'}}>
-          <button
-            className="mono"
-            onClick={handleSubmit}
-            style={{
-              width: '60px',
-              height: '60px',
-              fontSize: '24px',
-              color: '#FFFFFF',
-              background: '#4169E1',
-              border: '2px solid #4169E1',
-              borderRadius: '50%',
-              cursor: 'pointer',
-              transition: 'all 0.2s',
-              display: 'flex',
-              alignItems: 'center',
-              justifyContent: 'center'
-            }}
-            onMouseEnter={(e) => {
-              e.currentTarget.style.background = '#3557C1';
-              e.currentTarget.style.transform = 'scale(1.05)';
-            }}
-            onMouseLeave={(e) => {
-              e.currentTarget.style.background = '#4169E1';
-              e.currentTarget.style.transform = 'scale(1)';
-            }}
-          >
-            →
-          </button>
+          {moods.map(mood => {
+            const Icon = mood.icon;
+            return (
+              <button
+                key={mood.id}
+                className="mono"
+                onClick={() => handleMoodSelect(mood.id)}
+                style={{
+                  padding: '32px 20px',
+                  background: 'white',
+                  border: '2px dotted #4169E1',
+                  cursor: 'pointer',
+                  transition: 'all 0.2s',
+                  display: 'flex',
+                  flexDirection: 'column',
+                  alignItems: 'center',
+                  gap: '16px'
+                }}
+                onMouseEnter={(e) => {
+                  e.currentTarget.style.background = '#F0F4FF';
+                  e.currentTarget.style.transform = 'translateY(-4px)';
+                }}
+                onMouseLeave={(e) => {
+                  e.currentTarget.style.background = 'white';
+                  e.currentTarget.style.transform = 'translateY(0)';
+                }}
+              >
+                <Icon size={32} color="#4169E1" strokeWidth={1.5} />
+                <span style={{
+                  fontSize: '12px',
+                  fontWeight: '600',
+                  letterSpacing: '0.1em'
+                }}>
+                  {mood.label}
+                </span>
+              </button>
+            );
+          })}
         </div>
       </div>
     </div>
@@ -2485,46 +2585,47 @@ const MentalHealthTracker = () => {
   }, []);
 
   const playSound = (soundId) => {
+    stopSound();
+  
+    // Your local audio files
+    const audioFiles = {
+      1: '/audio/nature.mp3',
+      2: '/audio/ocean.mp3',
+      3: '/audio/rain.mp3',
+      4: '/audio/zen.mp3'
+    };
+  
     try {
-      const AudioContext = window.AudioContext || window.webkitAudioContext;
-      if (!AudioContext) {
-        alert('Audio not supported');
-        return;
-      }
-
-      stopSound();
-
-      const audioContext = new AudioContext();
-      const oscillator = audioContext.createOscillator();
-      const gainNode = audioContext.createGain();
-
-      const frequencies = { 1: 220, 2: 165, 3: 196, 4: 147 };
-
-      oscillator.type = 'sine';
-      oscillator.frequency.setValueAtTime(frequencies[soundId] || 220, audioContext.currentTime);
-      gainNode.gain.setValueAtTime(0.1, audioContext.currentTime);
+      const audio = new Audio(audioFiles[soundId]);
+      audio.loop = true;
+      audio.volume = 0.5;
+      audio.play();
       
-      oscillator.connect(gainNode);
-      gainNode.connect(audioContext.destination);
-      oscillator.start();
-
-      audioContextRef.current = audioContext;
-      oscillatorRef.current = oscillator;
-
+      oscillatorRef.current = audio;
       setSelectedSound(soundId);
       setIsPlaying(true);
     } catch (error) {
       console.error('Audio error:', error);
+      alert('Could not play audio. Check file paths.');
     }
   };
 
   const stopSound = () => {
     if (oscillatorRef.current) {
-      try { oscillatorRef.current.stop(); } catch (e) {}
+      try {
+        if (oscillatorRef.current.pause) {
+          oscillatorRef.current.pause();
+          oscillatorRef.current.currentTime = 0;
+        } else {
+          oscillatorRef.current.stop();
+        }
+      } catch (e) {}
       oscillatorRef.current = null;
     }
     if (audioContextRef.current) {
-      try { audioContextRef.current.close(); } catch (e) {}
+      try {
+        audioContextRef.current.close();
+      } catch (e) {}
       audioContextRef.current = null;
     }
     setIsPlaying(false);
@@ -2547,81 +2648,101 @@ const MentalHealthTracker = () => {
             <p className="mono" style={{fontSize: '11px', color: '#4169E1', marginBottom: '16px', letterSpacing: '0.1em'}}>[ AVAILABLE SOUNDSCAPES ]</p>
             
             <div style={{display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(220px, 1fr))', gap: '16px', marginBottom: '40px'}}>
-              {[
-                { id: 1, name: 'NATURE SOUNDS', color: '#95E1D3' },
-                { id: 2, name: 'OCEAN WAVES', color: '#4A90E2' },
-                { id: 3, name: 'RAIN SOUNDS', color: '#A8DADC' },
-                { id: 4, name: 'FOREST AMBIENCE', color: '#52B788' }
-              ].map(sound => (
-                <div
-                  key={sound.id}
-                  onClick={() => playSound(sound.id)}
-                  style={{
-                    border: '2px solid #4169E1',
-                    overflow: 'hidden',
-                    cursor: 'pointer',
-                    transition: 'all 0.2s'
-                  }}
-                  onMouseEnter={(e) => {
-                    e.currentTarget.style.transform = 'translateY(-4px)';
-                    e.currentTarget.style.boxShadow = '0 4px 12px rgba(65, 105, 225, 0.2)';
-                  }}
-                  onMouseLeave={(e) => {
-                    e.currentTarget.style.transform = 'translateY(0)';
-                    e.currentTarget.style.boxShadow = 'none';
-                  }}
-                >
-                  <div style={{
-                    width: '100%',
-                    height: '180px',
-                    background: `linear-gradient(135deg, ${sound.color}, ${sound.color}DD)`,
-                    display: 'flex',
-                    alignItems: 'center',
-                    justifyContent: 'center',
-                    position: 'relative'
-                  }}>
-                    {selectedSound === sound.id && isPlaying && (
-                      <div style={{
-                        position: 'absolute',
-                        inset: 0,
-                        background: 'rgba(65, 105, 225, 0.8)',
-                        display: 'flex',
-                        alignItems: 'center',
-                        justifyContent: 'center'
-                      }}>
-                        <div style={{
-                          width: '40px',
-                          height: '40px',
-                          border: '3px solid white',
-                          borderRadius: '50%',
-                          display: 'flex',
-                          alignItems: 'center',
-                          justifyContent: 'center',
-                          animation: 'breathe 2s infinite ease-in-out'
-                        }}>
-                          <Volume2 size={20} color="white" strokeWidth={2} />
-                        </div>
-                      </div>
-                    )}
-                  </div>
-                  
-                  <div style={{
-                    padding: '12px',
-                    background: selectedSound === sound.id && isPlaying ? '#4169E1' : 'white',
-                    borderTop: '2px solid #4169E1'
-                  }}>
-                    <p className="mono" style={{
-                      fontSize: '10px',
-                      fontWeight: '600',
-                      color: selectedSound === sound.id && isPlaying ? '#FFFFFF' : '#1A1A1A',
-                      letterSpacing: '0.1em',
-                      textAlign: 'center'
-                    }}>
-                      {sound.name}
-                    </p>
-                  </div>
-                </div>
-              ))}
+            {[
+  { id: 1, name: 'NATURE SOUNDS', image: '/images/nature.jpg', fallbackColor: '#95E1D3' },
+  { id: 2, name: 'OCEAN WAVES', image: '/images/ocean.jpg', fallbackColor: '#4A90E2' },
+  { id: 3, name: 'RAIN SOUNDS', image: '/images/rain.jpg', fallbackColor: '#A8DADC' },
+  { id: 4, name: 'ZEN SOUNDS', image: '/images/zen.jpg', fallbackColor: '#52B788' }
+].map(sound => (
+  <div
+    key={sound.id}
+    onClick={() => playSound(sound.id)}
+    style={{
+      border: '2px solid #4169E1',
+      overflow: 'hidden',
+      cursor: 'pointer',
+      transition: 'all 0.2s'
+    }}
+    onMouseEnter={(e) => {
+      e.currentTarget.style.transform = 'translateY(-4px)';
+      e.currentTarget.style.boxShadow = '0 4px 12px rgba(65, 105, 225, 0.2)';
+    }}
+    onMouseLeave={(e) => {
+      e.currentTarget.style.transform = 'translateY(0)';
+      e.currentTarget.style.boxShadow = 'none';
+    }}
+  >
+    <div style={{
+      width: '100%',
+      height: '180px',
+      position: 'relative',
+      display: 'flex',
+      alignItems: 'center',
+      justifyContent: 'center',
+      background: `linear-gradient(135deg, ${sound.fallbackColor}, ${sound.fallbackColor}DD)`
+    }}>
+      {/* Image Background */}
+      <img
+        src={sound.image}
+        alt={sound.name}
+        style={{
+          position: 'absolute',
+          top: 0,
+          left: 0,
+          width: '100%',
+          height: '100%',
+          objectFit: 'cover',
+          zIndex: 0
+        }}
+        onError={(e) => {
+          e.currentTarget.style.display = 'none';
+        }}
+      />
+
+      {/* Playing overlay */}
+      {selectedSound === sound.id && isPlaying && (
+        <div style={{
+          position: 'absolute',
+          inset: 0,
+          background: 'rgba(65, 105, 225, 0.8)',
+          display: 'flex',
+          alignItems: 'center',
+          justifyContent: 'center',
+          zIndex: 1
+        }}>
+          <div style={{
+            width: '40px',
+            height: '40px',
+            border: '3px solid white',
+            borderRadius: '50%',
+            display: 'flex',
+            alignItems: 'center',
+            justifyContent: 'center',
+            animation: 'breathe 2s infinite ease-in-out'
+          }}>
+            <Volume2 size={20} color="white" strokeWidth={2} />
+          </div>
+        </div>
+      )}
+    </div>
+    
+    <div style={{
+      padding: '12px',
+      background: selectedSound === sound.id && isPlaying ? '#4169E1' : 'white',
+      borderTop: '2px solid #4169E1'
+    }}>
+      <p className="mono" style={{
+        fontSize: '10px',
+        fontWeight: '600',
+        color: selectedSound === sound.id && isPlaying ? '#FFFFFF' : '#1A1A1A',
+        letterSpacing: '0.1em',
+        textAlign: 'center'
+      }}>
+        {sound.name}
+      </p>
+    </div>
+  </div>
+))}
             </div>
             
             {isPlaying && (
